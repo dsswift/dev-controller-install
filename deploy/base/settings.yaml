@@ -188,6 +188,28 @@ kinds:
     limits:
       default: {cpu: 500m, memory: 512Mi}
       defaultRequest: {cpu: 100m, memory: 128Mi}
+  # A perf twin (DEV-3003): close to production for a performance sprint,
+  # torn down after. Only a kind marked perf may restore copies of
+  # production databases, each after a person approves it in the catalog
+  # named below, so a perf kind needs one. Give it production's size, a
+  # short lifetime so an idle twin ends, and telemetry on the same
+  # dashboards as production.
+  # perf:
+  #   perf: true
+  #   telemetry: true
+  #   lifetime: 1d
+  #   maxLifetime: 3d
+  #   quota:
+  #     requests.cpu: "16"
+  #     requests.memory: 64Gi
+  #     limits.cpu: "32"
+  #     limits.memory: 128Gi
+  #     pods: "60"
+  #     services: "30"
+  #     persistentvolumeclaims: "10"
+  #   limits:
+  #     default: {cpu: "2", memory: 4Gi}
+  #     defaultRequest: {cpu: 500m, memory: 1Gi}
 
 # The most environments that may exist: for one owner, and in all. Only
 # environments that end are counted. A create past a cap is refused with a
@@ -373,3 +395,29 @@ builder:
 #         url: https://estate-nonprod.vault.example.com
 #         # The credentials a service of the project may be granted to read.
 #         names: [sign-in-certificate]
+#       objectStore:
+#         account: /subscriptions/0000/resourceGroups/shop-nonprod/providers/Microsoft.Storage/storageAccounts/shopnonprod
+#         url: https://shopnonprod.blob.example.com
+#       # The production servers a perf kind may restore a copy of
+#       # (DEV-3003). The controller writes only inside group, which never
+#       # holds the production server.
+#       copies:
+#         orders:
+#           server: /subscriptions/0000/resourceGroups/shop-prod/providers/Microsoft.DBforPostgreSQL/flexibleServers/shop-prod
+#           group: /subscriptions/0000/resourceGroups/shop-perf
+#           location: centralus
+#           # The controller's own identity, made each copy's administrator.
+#           admin: dev-controller
+#           adminObjectId: 00000000-0000-0000-0000-000000000003
+#
+# # The estate's catalog, where a person approves each perf environment
+# # before it copies production data. With none, no kind may be perf.
+# catalog:
+#   url: https://catalog.example.com
+#   action: perf-environment
+#   tokenFile: /var/run/dev-catalog/token
+#
+# # The estate's telemetry intake, which a kind with telemetry: true sends
+# # its environments' telemetry to. The network's egress must reach it.
+# telemetry:
+#   intake: http://intake.telemetry.svc:4318

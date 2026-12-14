@@ -62,6 +62,30 @@ spec:
           spec:
             description: EnvironmentSpec is what was asked for.
             properties:
+              copies:
+                description: |-
+                  Copies are the production databases a perf environment restores its
+                  own copy of (DEV-3003), each made only after a person approves.
+                items:
+                  description: Copy is one production database server a perf environment
+                    restores.
+                  properties:
+                    name:
+                      description: Name is the copy's name in the controller's settings.
+                      pattern: ^[a-z][a-z0-9-]{0,30}$
+                      type: string
+                    size:
+                      description: Size is the copy server's size. Empty means production's
+                        own.
+                      pattern: ^Standard_[A-Za-z0-9_]{2,40}$
+                      type: string
+                  required:
+                  - name
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               kind:
                 description: Kind is what the environment is for.
                 enum:
@@ -71,6 +95,7 @@ spec:
                 - uat
                 - demo
                 - test
+                - perf
                 - prod
                 type: string
               lifetime:
@@ -130,6 +155,34 @@ spec:
           status:
             description: EnvironmentStatus is what the controller made of it.
             properties:
+              approval:
+                description: |-
+                  Approval is a perf environment's approval. Nothing is made before it
+                  is approved.
+                properties:
+                  by:
+                    description: By is who decided.
+                    type: string
+                  id:
+                    description: ID is the approval in the catalog.
+                    type: string
+                  link:
+                    description: Link is the page where a person decides it.
+                    type: string
+                  state:
+                    description: State is waiting, approved, or declined.
+                    enum:
+                    - waiting
+                    - approved
+                    - declined
+                    type: string
+                  why:
+                    description: Why says why it was declined.
+                    type: string
+                required:
+                - id
+                - state
+                type: object
               conditions:
                 description: Conditions carries Ready, for tools that wait on a condition.
                 items:
@@ -262,8 +315,9 @@ spec:
                   made, so one cut short is still removed, and every one is removed
                   before the namespace goes.
                 items:
-                  description: Piece is one outside piece the controller carved for
-                    one service.
+                  description: |-
+                    Piece is one outside piece the controller carved for one service, or for
+                    the environment itself.
                   properties:
                     clientId:
                       description: |-
@@ -308,7 +362,9 @@ spec:
                         piece.
                       type: string
                     service:
-                      description: Service is the service that declared it.
+                      description: |-
+                        Service is the service that declared it. Empty for the environment's
+                        own piece: a perf environment's copy.
                       type: string
                     state:
                       description: State is Making, Made, Removing, or Stuck.

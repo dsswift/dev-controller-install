@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.13.0 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.14.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -250,7 +250,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.13.0 \
+cosign verify ghcr.io/dsswift/dev-controller:4.14.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -325,6 +325,7 @@ the settings:
 | Message namespace, one per project | A shared non-production namespace | Contributor on the namespace, and Role Based Access Control Administrator limited to Azure Service Bus Data Sender and Receiver |
 | Sign-in app, one per project | A non-production app, with the controller's identity as an owner | `Application.ReadWrite.OwnedBy` in the directory, which reaches only apps it owns |
 | Secret store | The estate's store | Role Based Access Control Administrator on the store, limited to Key Vault Secrets User |
+| Storage account, one per project | A shared non-production account, for `object-store` | Storage Account Contributor, and Role Based Access Control Administrator limited to Storage Blob Data Contributor |
 
 The controller signs in to the cloud by its own identity, federated to its
 service account (`azure.workload.identity/use` on its pod, and its client id
@@ -335,6 +336,11 @@ grants above stop the cloud from taking any other.
 The cluster runs the workload identity webhook: each service's pods run as
 the service's own account, which the controller makes and annotates with
 the service's identity, so a pod signs in as its own service and no other.
+
+An object store is a container of the project's account, read and written
+by the service's identity alone. Its template, when it has one, is a task
+that seeds a new container once, from files the project checked in; it is
+never copied from production.
 
 A Postgres piece with a template is a clone. The first environment to need
 a template builds it: the controller makes an empty database, runs the task
@@ -385,6 +391,85 @@ so: its phase is `Blocked`, and its message, which the API returns and
 `dev env show` prints, gives the object and the cluster's own words. The
 controller tries again with backoff, so the environment becomes ready once
 the right is given.
+
+## Perf twins
+
+A perf twin is an environment close to production for a performance sprint:
+the same images, production's data, production's size, and telemetry on the
+same dashboards. It is torn down after (DEV-3003). It is the one kind of
+environment that holds production data, so it takes three things the others
+do not: a person's approval, a restore right on production's backups, and a
+kind marked `perf`.
+
+1. **Mark a kind perf.** Under `kinds`, give `perf` the settings
+   `perf: true`, a short `lifetime`, production-sized `quota` and `limits`,
+   and `telemetry: true`; the commented example in `base/settings.yaml`
+   shows one. A kind not marked perf that asks for a copy is refused, and
+   so is a service in one that needs a `postgres-copy`.
+2. **Name the catalog.** Under `catalog`, the catalog's address, the
+   self-service action whose runs are the approvals, and the file that
+   holds the controller's token, mounted from a secret. Before it makes
+   anything, the controller asks for a run of that action on the project's
+   service, saying it copies production data, and waits. The environment
+   is `Pending` with the run's link until a person approves it, and
+   `Blocked` with who declined it and why if they decline. With no catalog,
+   the settings refuse a perf kind.
+3. **Name each production server.** Under `pieces.projects.<project>.copies`,
+   each server a perf twin may copy: its resource id, the resource group
+   the copies are made in, its region, and the controller's identity by
+   name and object id. The copies' group must not hold the production
+   server. The controller restores production's newest backup into a new
+   server of its own in that group, at the size the profile asks for, makes
+   itself the copy's directory administrator, and deletes the server when
+   the environment ends.
+4. **Grant the restore right with `infra`.** Two custom roles, so the
+   controller can restore production's backups and never touch the live
+   server:
+
+```hcl
+# On the production server: read it, which a restore names as its source.
+# It cannot change the server, and it cannot sign in to a database.
+resource "azurerm_role_definition" "dev_restore_source" {
+  name  = "dev restore source"
+  scope = azurerm_postgresql_flexible_server.prod.id
+  permissions {
+    actions = ["Microsoft.DBforPostgreSQL/flexibleServers/read"]
+  }
+  assignable_scopes = [azurerm_postgresql_flexible_server.prod.id]
+}
+
+# On the copies' group: make, read, and delete servers, and set their
+# directory administrator.
+resource "azurerm_role_definition" "dev_copies" {
+  name  = "dev copies"
+  scope = azurerm_resource_group.perf.id
+  permissions {
+    actions = [
+      "Microsoft.DBforPostgreSQL/flexibleServers/read",
+      "Microsoft.DBforPostgreSQL/flexibleServers/write",
+      "Microsoft.DBforPostgreSQL/flexibleServers/delete",
+      "Microsoft.DBforPostgreSQL/flexibleServers/administrators/*",
+    ]
+  }
+  assignable_scopes = [azurerm_resource_group.perf.id]
+}
+```
+
+   Assign each to the controller's identity at its own scope.
+
+A project's profile names the twin under `environment`: its kind, how long
+it lives, and the copies it restores, with their size. `dev run` with it
+asks for the environment, prints where to approve it, and waits. The
+restore starts as soon as a person approves, and the rest of the
+environment comes up beside it; a service that needs the copy waits for it
+in its deploy, so the wait is the restore alone. The environment's
+`pieces` show each copy `Making` until it is up.
+
+A kind with `telemetry: true` tells every service and task
+`OTEL_EXPORTER_OTLP_ENDPOINT`, the intake named under `telemetry`, and
+`OTEL_RESOURCE_ATTRIBUTES` with the environment's name and project, so its
+telemetry reaches the estate's dashboards labeled by environment. Let the
+environments reach the intake under `network.egress`.
 
 ## The gateway in front
 
