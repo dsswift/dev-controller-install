@@ -416,6 +416,12 @@ builder:
 #   url: https://catalog.example.com
 #   action: perf-environment
 #   tokenFile: /var/run/dev-catalog/token
+#   # What a project is in the catalog. Default sw_service.
+#   blueprint: sw_service
+#   # A project's approvals run on the entry keyed by its name, unless it
+#   # is named here with the key its entry has in the catalog.
+#   projects:
+#     shop: forge/example/shop-api
 #
 # # The estate's telemetry intake, which a kind with telemetry: true sends
 # # its environments' telemetry to. The network's egress must reach it.

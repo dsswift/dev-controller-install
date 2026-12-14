@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.14.0 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.15.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -250,7 +250,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.14.0 \
+cosign verify ghcr.io/dsswift/dev-controller:4.15.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -410,7 +410,11 @@ kind marked `perf`.
    self-service action whose runs are the approvals, and the file that
    holds the controller's token, mounted from a secret. Before it makes
    anything, the controller asks for a run of that action on the project's
-   service, saying it copies production data, and waits. The environment
+   service, saying it copies production data, and waits. The service is
+   the catalog entry of `catalog.blueprint` (`sw_service` unless set)
+   keyed by the project's name. Where the catalog keys it otherwise, such
+   as by its forge path, name its key under `catalog.projects`:
+   `catalog.projects.<project>: <key>`. The environment
    is `Pending` with the run's link until a person approves it, and
    `Blocked` with who declined it and why if they decline. With no catalog,
    the settings refuse a perf kind.
