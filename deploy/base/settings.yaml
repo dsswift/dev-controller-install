@@ -328,3 +328,48 @@ builder:
 # to finish. A caller may ask for less. Default 5m.
 # deploy:
 #   timeout: 5m
+
+# The parents an environment's outside pieces are carved from (DEV-5022):
+# each service's own cloud identity, and the databases, queues, topics,
+# sign-in addresses, and secret reads its dev.yaml declares. The estate makes
+# each parent once, as infrastructure, and the controller writes only beneath
+# the parents named here. A deploy that needs a kind no parent is named for
+# is refused with the kind named. Leave the section out to offer none.
+# deploy/README.md, "Outside pieces", says what to make and what rights the
+# controller needs.
+# pieces:
+#   # The kinds of environment that may have pieces. Default every kind but
+#   # prod; prod is never allowed, since production's pieces are
+#   # infrastructure.
+#   # kinds: [dev, preview, agent]
+#   tenant: 00000000-0000-0000-0000-000000000000
+#   identity:
+#     # Where each service's identity is made, and the cluster's service
+#     # account issuer each is federated to.
+#     resourceGroup: /subscriptions/0000/resourceGroups/dev-identities
+#     location: centralus
+#     issuer: https://oidc.example.com/cluster
+#   projects:
+#     shop:
+#       documentDatabase:
+#         account: /subscriptions/0000/resourceGroups/shop-nonprod/providers/Microsoft.DocumentDB/databaseAccounts/shop-nonprod
+#         endpoint: https://shop-nonprod.documents.example.com
+#       postgres:
+#         server: /subscriptions/0000/resourceGroups/shop-nonprod/providers/Microsoft.DBforPostgreSQL/flexibleServers/shop-nonprod
+#         host: shop-nonprod.postgres.example.com
+#         # The role the controller signs in as: its own identity, made the
+#         # server's directory administrator.
+#         admin: dev-controller
+#       message:
+#         namespace: /subscriptions/0000/resourceGroups/shop-nonprod/providers/Microsoft.ServiceBus/namespaces/shop-nonprod
+#         host: shop-nonprod.bus.example.com
+#       signIn:
+#         # A non-production sign-in app the controller owns. Never the
+#         # production app.
+#         app: 00000000-0000-0000-0000-000000000001
+#         clientId: 00000000-0000-0000-0000-000000000002
+#       secrets:
+#         vault: /subscriptions/0000/resourceGroups/estate/providers/Microsoft.KeyVault/vaults/estate-nonprod
+#         url: https://estate-nonprod.vault.example.com
+#         # The credentials a service of the project may be granted to read.
+#         names: [sign-in-certificate]

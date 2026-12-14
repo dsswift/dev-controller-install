@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.12.3 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.13.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -250,7 +250,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.12.3 \
+cosign verify ghcr.io/dsswift/dev-controller:4.13.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -303,6 +303,44 @@ port in an environment and in no other namespace. Those last two are how a
 signed-in caller's `dev exec`, `dev sync`, `dev forward`, and `dev debug`
 are carried: the caller holds no cluster credential, and the controller
 checks its grant before it opens anything.
+
+## Outside pieces
+
+A service may declare the outside pieces it needs in `dev.yaml`
+(`cluster.needs`): its own cloud identity, a document database, a Postgres
+database, a queue or a topic, a sign-in return address, or a read of one
+credential. The controller carves each from a parent the estate made once,
+records it on the environment, and removes it before the namespace goes. A
+piece that will not go keeps the environment `Blocked` with the cloud's own
+words. Production never gets pieces from the controller (DEV-5022).
+
+What the estate makes once, as infrastructure, and names under `pieces` in
+the settings:
+
+| Parent | What it is | What the controller's identity is granted on it |
+|---|---|---|
+| Identity resource group | Where each service's identity is made | Managed Identity Contributor, and Role Based Access Control Administrator limited to the roles below |
+| Document-database account, one per project | A shared non-production account | DocumentDB Account Contributor, and the right to write its SQL role assignments |
+| Postgres flexible server, one per project | A shared non-production server, directory sign-in on | Its directory administrator, as the role the settings name in `admin` |
+| Message namespace, one per project | A shared non-production namespace | Contributor on the namespace, and Role Based Access Control Administrator limited to Azure Service Bus Data Sender and Receiver |
+| Sign-in app, one per project | A non-production app, with the controller's identity as an owner | `Application.ReadWrite.OwnedBy` in the directory, which reaches only apps it owns |
+| Secret store | The estate's store | Role Based Access Control Administrator on the store, limited to Key Vault Secrets User |
+
+The controller signs in to the cloud by its own identity, federated to its
+service account (`azure.workload.identity/use` on its pod, and its client id
+on its account), and holds no key. Every write it makes outside the cluster
+is checked against the parents the settings name before it is sent, and the
+grants above stop the cloud from taking any other.
+
+The cluster runs the workload identity webhook: each service's pods run as
+the service's own account, which the controller makes and annotates with
+the service's identity, so a pod signs in as its own service and no other.
+
+A Postgres piece with a template is a clone. The first environment to need
+a template builds it: the controller makes an empty database, runs the task
+`dev.yaml` names against it as the service, and keeps it as a template named
+for the digest of what it was built from. Every environment after clones it
+in seconds. A new digest builds a new template, and the old one goes.
 
 ### Rights an admission check asks for
 

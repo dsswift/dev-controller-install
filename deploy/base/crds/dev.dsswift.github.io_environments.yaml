@@ -255,6 +255,77 @@ spec:
               phase:
                 description: Phase is Pending, Ready, Blocked, or Removing.
                 type: string
+              pieces:
+                description: |-
+                  Pieces are the outside pieces the controller carved for the
+                  environment's services (DEV-5022). Each is recorded before it is
+                  made, so one cut short is still removed, and every one is removed
+                  before the namespace goes.
+                items:
+                  description: Piece is one outside piece the controller carved for
+                    one service.
+                  properties:
+                    clientId:
+                      description: |-
+                        ClientID is the client id of an identity piece, which its service's
+                        account names.
+                      type: string
+                    env:
+                      additionalProperties:
+                        type: string
+                      description: Env is what the service's pods are told of the
+                        piece.
+                      type: object
+                    grants:
+                      description: |-
+                        Grants are the rights the controller gave for the piece, so its
+                        removal takes each away.
+                      items:
+                        type: string
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    id:
+                      description: |-
+                        ID is where the piece lives: a resource id, or for a database on a
+                        shared server, the server and the database.
+                      type: string
+                    kind:
+                      description: Kind is the piece's kind, as dev.yaml names it.
+                      type: string
+                    madeAt:
+                      description: MadeAt is when the piece was made.
+                      format: date-time
+                      type: string
+                    message:
+                      description: Message is the provider's own words when a removal
+                        failed.
+                      type: string
+                    name:
+                      description: Name is what the service calls it.
+                      type: string
+                    principal:
+                      description: Principal is the cloud principal of an identity
+                        piece.
+                      type: string
+                    service:
+                      description: Service is the service that declared it.
+                      type: string
+                    state:
+                      description: State is Making, Made, Removing, or Stuck.
+                      enum:
+                      - Making
+                      - Made
+                      - Removing
+                      - Stuck
+                      type: string
+                  required:
+                  - kind
+                  - name
+                  - service
+                  - state
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
               services:
                 description: |-
                   Services is what the last build and the last deploy of each service
