@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.15.0 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.16.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -250,7 +250,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.15.0 \
+cosign verify ghcr.io/dsswift/dev-controller:4.16.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -398,8 +398,8 @@ A perf twin is an environment close to production for a performance sprint:
 the same images, production's data, production's size, and telemetry on the
 same dashboards. It is torn down after (DEV-3003). It is the one kind of
 environment that holds production data, so it takes three things the others
-do not: a person's approval, a restore right on production's backups, and a
-kind marked `perf`.
+do not: a person's approval, a right to restore from the production server,
+and a kind marked `perf`.
 
 1. **Mark a kind perf.** Under `kinds`, give `perf` the settings
    `perf: true`, a short `lifetime`, production-sized `quota` and `limits`,
@@ -426,20 +426,71 @@ kind marked `perf`.
    server of its own in that group, at the size the profile asks for, makes
    itself the copy's directory administrator, and deletes the server when
    the environment ends.
-4. **Grant the restore right with `infra`.** Two custom roles, so the
-   controller can restore production's backups and never touch the live
-   server:
+4. **Grant the restore right with `infra`.** Two custom roles and one
+   policy. Azure has no restore-only action: a restore names the
+   production server as its source, and Azure checks the caller for
+   `flexibleServers/write` on it. So the source role is read and write on
+   that one server, and a deny policy on the same server keeps the write
+   from opening its data.
+
+   What the write still cannot do: delete the server, set its directory
+   administrators, change its firewall rules, make or drop its databases,
+   change its server parameters, or stop or restart it. Each is a separate
+   action the role does not hold. No database sign-in comes with it.
+
+   What the write can do: change the server's own settings, such as its
+   size, storage, backup retention, high availability, maintenance window,
+   tags, and its admin password. The policy refuses the two settings that
+   would let anyone reach the data with that: password sign-in, and public
+   network access. With both off, a password it sets opens nothing.
+
+   The policy holds for every caller, the estate's own `infra` too. The
+   production server must already have password sign-in and public access
+   off, or its own updates are refused. Apply the policy before the role.
 
 ```hcl
-# On the production server: read it, which a restore names as its source.
-# It cannot change the server, and it cannot sign in to a database.
+# On the production server: read it, and write it, which Azure checks on a
+# restore's source. The policy below keeps the write from opening the data.
 resource "azurerm_role_definition" "dev_restore_source" {
   name  = "dev restore source"
   scope = azurerm_postgresql_flexible_server.prod.id
   permissions {
-    actions = ["Microsoft.DBforPostgreSQL/flexibleServers/read"]
+    actions = [
+      "Microsoft.DBforPostgreSQL/flexibleServers/read",
+      "Microsoft.DBforPostgreSQL/flexibleServers/write",
+    ]
   }
   assignable_scopes = [azurerm_postgresql_flexible_server.prod.id]
+}
+
+# Refuses password sign-in and public access on a Postgres server, from
+# anyone.
+resource "azurerm_policy_definition" "postgres_closed" {
+  name         = "postgres-closed"
+  display_name = "Postgres keeps password sign-in and public access off"
+  policy_type  = "Custom"
+  mode         = "Indexed"
+  policy_rule = jsonencode({
+    if = {
+      allOf = [
+        { field = "type", equals = "Microsoft.DBforPostgreSQL/flexibleServers" },
+        {
+          anyOf = [
+            { field = "Microsoft.DBForPostgreSql/flexibleServers/authConfig.passwordAuth", equals = "Enabled" },
+            { field = "Microsoft.DBForPostgreSql/flexibleServers/network.publicNetworkAccess", equals = "Enabled" },
+          ]
+        },
+      ]
+    }
+    then = { effect = "deny" }
+  })
+}
+
+# On the production server alone.
+resource "azurerm_resource_policy_assignment" "prod_postgres_closed" {
+  name                 = "postgres-closed"
+  resource_id          = azurerm_postgresql_flexible_server.prod.id
+  policy_definition_id = azurerm_policy_definition.postgres_closed.id
 }
 
 # On the copies' group: make, read, and delete servers, and set their
@@ -459,11 +510,14 @@ resource "azurerm_role_definition" "dev_copies" {
 }
 ```
 
-   Assign each to the controller's identity at its own scope.
+   Assign each role to the controller's identity at its own scope.
 
 A project's profile names the twin under `environment`: its kind, how long
 it lives, and the copies it restores, with their size. `dev run` with it
-asks for the environment, prints where to approve it, and waits. The
+asks for the environment, prints where to approve it, and waits. A profile
+with only an `environment` makes the twin alone, and `dev run` ends once
+each copy is up. With no profile, `dev env create --kind perf --copy
+<name>[=<size>]` does the same. The
 restore starts as soon as a person approves, and the rest of the
 environment comes up beside it; a service that needs the copy waits for it
 in its deploy, so the wait is the restore alone. The environment's
