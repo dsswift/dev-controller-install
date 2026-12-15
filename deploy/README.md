@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.16.0 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.17.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -122,7 +122,10 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    curl https://dev.example.com/.well-known/dev-controller
    ```
 
-7. In a project, name the controller in `dev.yaml`, then sign in:
+7. In a project, name the controller in `dev.yaml`, then sign in. A
+   public repository names only its `project`, and each machine sets the
+   estate's address once, as `controller:` in dev's settings file, or a
+   pipeline as `DEV_CONTROLLER`:
 
    ```yaml
    controller:
@@ -250,7 +253,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.16.0 \
+cosign verify ghcr.io/dsswift/dev-controller:4.17.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
