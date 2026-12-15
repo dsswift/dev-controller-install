@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.18.2 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.19.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -262,7 +262,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.18.2 \
+cosign verify ghcr.io/dsswift/dev-controller:4.19.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -514,8 +514,9 @@ resource "azurerm_resource_policy_assignment" "prod_postgres_closed" {
   policy_definition_id = azurerm_policy_definition.postgres_closed.id
 }
 
-# On the copies' group: make, read, and delete servers, set their
-# directory administrator, and give each a private endpoint, approved.
+# On the copies' group: make, read, delete, stop, and start servers, set
+# their directory administrator, and give each a private endpoint,
+# approved.
 resource "azurerm_role_definition" "dev_copies" {
   name  = "dev copies"
   scope = azurerm_resource_group.perf.id
@@ -524,6 +525,8 @@ resource "azurerm_role_definition" "dev_copies" {
       "Microsoft.DBforPostgreSQL/flexibleServers/read",
       "Microsoft.DBforPostgreSQL/flexibleServers/write",
       "Microsoft.DBforPostgreSQL/flexibleServers/delete",
+      "Microsoft.DBforPostgreSQL/flexibleServers/stop/action",
+      "Microsoft.DBforPostgreSQL/flexibleServers/start/action",
       "Microsoft.DBforPostgreSQL/flexibleServers/administrators/*",
       "Microsoft.DBforPostgreSQL/flexibleServers/privateEndpointConnectionsApproval/action",
       "Microsoft.Network/privateEndpoints/*",
@@ -564,6 +567,19 @@ restore starts as soon as a person approves, and the rest of the
 environment comes up beside it; a service that needs the copy waits for it
 in its deploy, so the wait is the restore alone. The environment's
 `pieces` show each copy `Making` until it is up.
+
+A twin lasts a speed sprint (DEV-3005), so give the perf kind a
+`maxLifetime` that covers one. Once it is filled, `dev env save <point>`
+has the controller, as the copy's administrator, pause the environment's
+workloads (Deployments and StatefulSets to zero, running Jobs suspended),
+make a template database of each database its services reach, inside the
+copy's own server, and start the workloads again. `dev env reset <point>`
+makes each database again from its template, owned as before, and lets
+each service back in as that owner. `dev env park` holds the workloads at
+zero and stops each copy server; `dev env wake` starts them. While a twin
+is parked, the controller stops a copy server Azure started on its own,
+which Azure does after seven days. Grants name the actions `save`,
+`reset`, `park`, and `wake`.
 
 A kind with `telemetry: true` tells every service and task
 `OTEL_EXPORTER_OTLP_ENDPOINT`, the intake named under `telemetry`, and
@@ -621,7 +637,7 @@ With no endpoint it sends nothing.
 | `dev_controller.auth` | Sign-in checks: ok, refused, expired. |
 | `dev_controller.refusals` | Requests refused on policy, by reason. |
 | `dev_controller.environments` | Environments by kind and phase. |
-| `dev_controller.environment.changes` | Environments made, extended, removed, and expired. |
+| `dev_controller.environment.changes` | Environments made, extended, removed, and expired, and perf twins saved, reset, parked, and woken. |
 | `dev_controller.builds` | Builds asked for: built, cached, or failed. |
 | `dev_controller.deploys` | Deploys, by outcome and the environment's kind. |
 | `dev_controller.streams` | Streams into pods that ended, by kind (`logs`, `exec`, `forward`) and how they ended: `done`, `failed`, or `cut`. |

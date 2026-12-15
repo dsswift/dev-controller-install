@@ -60,14 +60,19 @@ issuers:
 # still keeps each repository to its own projects. projects stays the most
 # the grant covers.
 #
-# The actions are create, read, extend, remove, deploy, logs, forward, and
-# exec. "*" is all, and a * inside a value matches any run of characters.
+# The actions are create, read, extend, remove, deploy, logs, forward, exec,
+# save, reset, park, and wake. "*" is all, and a * inside a value matches
+# any run of characters.
 #
 #   deploy   build a service's image, apply its manifests, run its tasks
 #   logs     read what a service's pods write
 #   forward  reach a port of a service's pod from the caller's machine
 #   exec     run a command in a service's pod. Syncing code into a running
 #            container is a command in it, so a sync needs exec too
+#   save     keep a starting point of a perf environment's copies
+#   reset    make a perf environment's copies again from a starting point
+#   park     stop a perf environment's copy servers between speed sprints
+#   wake     start them again
 #
 # The last three reach into what runs. Each is its own action, so a grant
 # can give logs and forwards and no shell.

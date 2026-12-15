@@ -140,6 +140,41 @@ spec:
                   type: string
                 type: array
                 x-kubernetes-list-type: set
+              twin:
+                description: |-
+                  Twin is what the owner asks of a perf environment's copies: a
+                  starting point saved or reset, or the copies parked.
+                properties:
+                  ask:
+                    description: Ask is a save or a reset of a starting point, carried
+                      out once.
+                    properties:
+                      action:
+                        description: Action is save or reset.
+                        enum:
+                        - save
+                        - reset
+                        type: string
+                      id:
+                        description: ID names the ask, so its result can be told from
+                          an earlier one's.
+                        minLength: 1
+                        type: string
+                      point:
+                        description: Point is the starting point's name.
+                        pattern: ^[a-z0-9][a-z0-9-]{0,19}$
+                        type: string
+                    required:
+                    - action
+                    - id
+                    - point
+                    type: object
+                  parked:
+                    description: |-
+                      Parked asks for each copy's server to be stopped and the
+                      environment's workloads held at zero.
+                    type: boolean
+                type: object
             required:
             - kind
             - owner
@@ -538,6 +573,48 @@ spec:
                 x-kubernetes-list-map-keys:
                 - name
                 x-kubernetes-list-type: map
+              twin:
+                description: |-
+                  Twin is where a perf environment's copies stand: parked or not, and
+                  the starting points saved in them.
+                properties:
+                  done:
+                    description: Done is the last ask carried out.
+                    properties:
+                      action:
+                        description: Action is save or reset.
+                        type: string
+                      at:
+                        description: At is when it ended.
+                        format: date-time
+                        type: string
+                      error:
+                        description: Error says why it failed. Empty when it worked.
+                        type: string
+                      id:
+                        description: ID is the ask's.
+                        type: string
+                      point:
+                        description: Point is the starting point's name.
+                        type: string
+                    required:
+                    - action
+                    - at
+                    - id
+                    - point
+                    type: object
+                  parked:
+                    description: |-
+                      Parked says each copy's server is stopped and the workloads are at
+                      zero.
+                    type: boolean
+                  points:
+                    description: Points are the starting points saved in the copies.
+                    items:
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                type: object
             type: object
         required:
         - spec
