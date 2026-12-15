@@ -409,6 +409,13 @@ builder:
 #           # The controller's own identity, made each copy's administrator.
 #           admin: dev-controller
 #           adminObjectId: 00000000-0000-0000-0000-000000000003
+#           # A copy keeps public access off, so each gets a private
+#           # endpoint in this subnet, which the cluster's pods reach, and
+#           # registers its name in this private DNS zone, linked to the
+#           # same network. Only the copy's own environment may reach it.
+#           endpoint:
+#             subnet: /subscriptions/0000/resourceGroups/shop-net/providers/Microsoft.Network/virtualNetworks/cluster/subnets/private-endpoints
+#             dnsZone: /subscriptions/0000/resourceGroups/shop-net/providers/Microsoft.Network/privateDnsZones/privatelink.postgres.database.azure.com
 #
 # # The estate's catalog, where a person approves each perf environment
 # # before it copies production data. With none, no kind may be perf.

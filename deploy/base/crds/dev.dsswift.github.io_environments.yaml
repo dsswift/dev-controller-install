@@ -315,9 +315,6 @@ spec:
                   made, so one cut short is still removed, and every one is removed
                   before the namespace goes.
                 items:
-                  description: |-
-                    Piece is one outside piece the controller carved for one service, or for
-                    the environment itself.
                   properties:
                     clientId:
                       description: |-
@@ -361,6 +358,30 @@ spec:
                       description: Principal is the cloud principal of an identity
                         piece.
                       type: string
+                    reach:
+                      description: |-
+                        Reach is where the environment's pods reach the piece inside the
+                        estate's network. The environment's network policy lets them reach
+                        each address on its port, and nothing else of that network.
+                      items:
+                        description: |-
+                          Piece is one outside piece the controller carved for one service, or for
+                          the environment itself.
+                          Reach is one address and port a piece answers at.
+                        properties:
+                          address:
+                            description: Address is an IP address.
+                            type: string
+                          port:
+                            description: Port is the TCP port.
+                            format: int32
+                            type: integer
+                        required:
+                        - address
+                        - port
+                        type: object
+                      type: array
+                      x-kubernetes-list-type: atomic
                     service:
                       description: |-
                         Service is the service that declared it. Empty for the environment's

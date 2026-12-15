@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.17.1 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.18.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -137,6 +137,15 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    dev login
    dev deploy
    ```
+
+## Moving from 4.17
+
+An estate that names production servers under `copies` adds, for each,
+`endpoint`: the subnet its copies' private endpoints go in and the private
+DNS zone for Postgres. Until it does, the settings are refused. Grant the
+controller the new actions in the copies' role and the network role (step
+4 under "Perf twins"), then roll the controller. A twin made
+before this had no way in to its copy: remove it and make it again.
 
 ## Moving from 4.10
 
@@ -253,7 +262,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.17.1 \
+cosign verify ghcr.io/dsswift/dev-controller:4.18.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -424,11 +433,20 @@ and a kind marked `perf`.
 3. **Name each production server.** Under `pieces.projects.<project>.copies`,
    each server a perf twin may copy: its resource id, the resource group
    the copies are made in, its region, and the controller's identity by
-   name and object id. The copies' group must not hold the production
-   server. The controller restores production's newest backup into a new
-   server of its own in that group, at the size the profile asks for, makes
-   itself the copy's directory administrator, and deletes the server when
-   the environment ends.
+   name and object id, and `endpoint`: the subnet its private endpoints go
+   in and the private DNS zone for Postgres
+   (`privatelink.postgres.database.azure.com`), linked to the cluster's
+   network. The copies' group must not hold the production server. The
+   controller restores production's newest backup into a new server of its
+   own in that group, at the size the profile asks for. A restored server
+   keeps public access off, so once it is up the controller gives it a
+   private endpoint of its own in that subnet, in the copies' group, and
+   registers its name in the zone, so it answers at its usual host. The
+   environment's network policy lets its pods reach that one address on
+   5432 and no other copy. The controller then makes itself the copy's
+   directory administrator, and deletes the endpoint and the server when
+   the environment ends. The subnet must be one the cluster's pods reach:
+   with Azure CNI overlay, a subnet of the cluster's own network.
 4. **Grant the restore right with `infra`.** Two custom roles and one
    policy. Azure has no restore-only action: a restore names the
    production server as its source, and Azure checks the caller for
@@ -496,8 +514,8 @@ resource "azurerm_resource_policy_assignment" "prod_postgres_closed" {
   policy_definition_id = azurerm_policy_definition.postgres_closed.id
 }
 
-# On the copies' group: make, read, and delete servers, and set their
-# directory administrator.
+# On the copies' group: make, read, and delete servers, set their
+# directory administrator, and give each a private endpoint, approved.
 resource "azurerm_role_definition" "dev_copies" {
   name  = "dev copies"
   scope = azurerm_resource_group.perf.id
@@ -507,13 +525,34 @@ resource "azurerm_role_definition" "dev_copies" {
       "Microsoft.DBforPostgreSQL/flexibleServers/write",
       "Microsoft.DBforPostgreSQL/flexibleServers/delete",
       "Microsoft.DBforPostgreSQL/flexibleServers/administrators/*",
+      "Microsoft.DBforPostgreSQL/flexibleServers/privateEndpointConnectionsApproval/action",
+      "Microsoft.Network/privateEndpoints/*",
+      "Microsoft.Network/networkInterfaces/read",
     ]
   }
   assignable_scopes = [azurerm_resource_group.perf.id]
 }
+
+# On the endpoints' subnet and the private DNS zone: put an endpoint in
+# the one, and register a name in the other. Nothing else on either.
+resource "azurerm_role_definition" "dev_copy_network" {
+  name  = "dev copy network"
+  scope = azurerm_subnet.private_endpoints.id
+  permissions {
+    actions = [
+      "Microsoft.Network/virtualNetworks/subnets/join/action",
+      "Microsoft.Network/privateDnsZones/join/action",
+    ]
+  }
+  assignable_scopes = [
+    azurerm_subnet.private_endpoints.id,
+    azurerm_private_dns_zone.postgres.id,
+  ]
+}
 ```
 
-   Assign each role to the controller's identity at its own scope.
+   Assign each role to the controller's identity at its own scope: the
+   network role twice, on the subnet and on the zone.
 
 A project's profile names the twin under `environment`: its kind, how long
 it lives, and the copies it restores, with their size. `dev run` with it
