@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.19.0 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.19.1 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -262,7 +262,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.19.0 \
+cosign verify ghcr.io/dsswift/dev-controller:4.19.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -429,7 +429,12 @@ and a kind marked `perf`.
    `catalog.projects.<project>: <key>`. The environment
    is `Pending` with the run's link until a person approves it, and
    `Blocked` with who declined it and why if they decline. With no catalog,
-   the settings refuse a perf kind.
+   the settings refuse a perf kind. Once approved, the run is the
+   controller's to carry: it starts the run when the copies begin, says
+   on every pass that the restore goes on, and ends it succeeded with how
+   long the restore took, or failed with why. The action's backend is
+   `caller`, and the token's role holds `actions.report`; with no such
+   right, the run stays queued and the controller logs each refusal.
 3. **Name each production server.** Under `pieces.projects.<project>.copies`,
    each server a perf twin may copy: its resource id, the resource group
    the copies are made in, its region, and the controller's identity by

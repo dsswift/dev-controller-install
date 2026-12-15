@@ -204,12 +204,28 @@ spec:
                   link:
                     description: Link is the page where a person decides it.
                     type: string
+                  started:
+                    description: Started is when the controller told the run its restore
+                      began.
+                    format: date-time
+                    type: string
                   state:
                     description: State is waiting, approved, or declined.
                     enum:
                     - waiting
                     - approved
                     - declined
+                    type: string
+                  told:
+                    description: |-
+                      Told is the last state the controller told the catalog's run once it
+                      was approved: running while the copies restore, then succeeded or
+                      failed. Ended means the catalog had ended the run itself.
+                    enum:
+                    - running
+                    - succeeded
+                    - failed
+                    - ended
                     type: string
                   why:
                     description: Why says why it was declined.
