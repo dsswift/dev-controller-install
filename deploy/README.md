@@ -67,7 +67,7 @@ Rootless BuildKit needs a pod with no seccomp or AppArmor profile, so
    kind: Kustomization
    components:
      # The install at the release you run. Its image is that release's.
-     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.19.2 # x-release-please-version
+     - https://github.com/dsswift/dev-controller-install//deploy/base?ref=v4.20.0 # x-release-please-version
    configMapGenerator:
      - name: dev-controller-settings
        namespace: dev-system
@@ -262,7 +262,7 @@ digest and carries an SBOM attestation. Check one before you run it:
 
 <!-- x-release-please-start-version -->
 ```bash
-cosign verify ghcr.io/dsswift/dev-controller:4.19.2 \
+cosign verify ghcr.io/dsswift/dev-controller:4.20.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/dsswift/dev.yaml/'
 ```
@@ -273,6 +273,22 @@ Pin the image by digest in your kustomization if your cluster requires it.
 The builder's image is `moby/buildkit`, the rootless one, at the version this
 release was tested with. An estate that mirrors its images names its own
 under `builder.buildkit.image`.
+
+The builder asks for 500m of CPU and 1 GiB of memory and may use up to
+16 GiB, with no CPU limit, unless `builder.buildkit.resources` names its
+requests and limits. Set, they are taken whole, as a container's
+`resources` block. BuildKit runs every build in its one pod, so its memory
+is the sum of the builds running at once: size the limit to the busiest
+moment's peak with room. A build past the limit is killed with every build
+beside it.
+
+```yaml
+builder:
+  buildkit:
+    resources:
+      requests: {cpu: "1", memory: 4Gi}
+      limits: {memory: 20Gi}
+```
 
 ## Changing a setting
 

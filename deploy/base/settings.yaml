@@ -331,9 +331,13 @@ builder:
   # buildkit:
   #   # A rootless BuildKit image, for an estate that mirrors its images.
   #   image: registry.example.com/mirror/moby/buildkit:v0.35.1-rootless
+  #   # The builder container's requests and limits. Unset, they are the
+  #   # default below. Set, they are taken whole: name every one you want.
+  #   # Size the memory limit to the largest build's peak with room; a
+  #   # build past it is killed with every build running beside it.
   #   resources:
   #     requests: {cpu: 500m, memory: 1Gi}
-  #     limits: {memory: 4Gi}
+  #     limits: {memory: 16Gi}
 
 # Where environments run. The controller sets this node selector and these
 # tolerations on every pod it applies and on its builder, and writes them
